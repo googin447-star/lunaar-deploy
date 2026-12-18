@@ -99,28 +99,43 @@ async function zipEntries(blob) {
   const archive = await JSZip.loadAsync(blob);
   return Object.values(archive.files).filter(item => !item.dir && !item.name.startsWith("__MACOSX/"));
 }
+async function builderRequest(path, options = {}) {
+  const response = await fetch(builderUrl() + path, {
+    ...options,
+    headers: { ...(options.headers || {}), "x-build-password": getPassword() }
+  });
+  const body = await response.json().catch(() => ({}));
+  if (!response.ok) throw new Error(body.detail || body.error || "Builder request failed.");
+  return body;
+}
 async function convertZip(file) {
-  const endpoint = builderUrl() + "/convert";
   status("Sending project to the Ren'Py Web builder…");
   progressTo(4);
   const form = new FormData();
   form.append("project", file, file.name || "renpy-project.zip");
-  let response;
-  try {
-    response = await fetch(endpoint, { method: "POST", headers: { "x-build-password": getPassword() }, body: form });
-  } catch {
-    throw new Error("Could not reach the builder. Check its URL, deployment status, and CORS settings.");
+  const created = await builderRequest("/convert", { method: "POST", body: form });
+  if (!created.jobId) throw new Error("Builder did not return a build job ID.");
+  let job;
+  for (let attempt = 0; attempt < 600; attempt++) {
+    await new Promise(resolve => setTimeout(resolve, 3000));
+    job = await builderRequest("/jobs/" + encodeURIComponent(created.jobId));
+    const percentage = Math.min(42, 6 + attempt * 0.06);
+    progressTo(percentage);
+    status(job.message || "Building Ren'Py Web export…");
+    if (job.state === "complete") break;
+    if (job.state === "failed") throw new Error(job.message || "Ren'Py build failed.");
   }
+  if (!job || job.state !== "complete") throw new Error("Build is taking too long. Check the builder service logs.");
+  status("Ren'Py build finished. Downloading Web export…");
+  const response = await fetch(builderUrl() + "/jobs/" + encodeURIComponent(created.jobId) + "/download", {
+    headers: { "x-build-password": getPassword() }
+  });
   if (!response.ok) {
-    let detail = "Build failed.";
-    try { detail = (await response.json()).error || detail; } catch {}
-    throw new Error(detail);
+    const body = await response.json().catch(() => ({}));
+    throw new Error(body.detail || "Could not download the built Web export.");
   }
-  progressTo(45);
-  status("Ren'Py build finished. Receiving Web export…");
-  const result = await response.blob();
-  if (!result.size) throw new Error("Builder returned an empty export.");
-  return result;
+  progressTo(48);
+  return await response.blob();
 }
 async function uploadWebZip(blob, name) {
   if (typeof JSZip === "undefined") throw new Error("ZIP reader did not load. Reload the page and try again.");

@@ -4,7 +4,7 @@ services:
     runtime: docker
     dockerfilePath: ./builder/Dockerfile
     dockerContext: .
-    plan: starter
+    plan: free
     healthCheckPath: /health
     envVars:
       - key: BUILD_PASSWORD
