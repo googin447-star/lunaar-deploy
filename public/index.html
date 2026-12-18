@@ -1,0 +1,49 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="theme-color" content="#090a12">
+  <title>REN//PLAY — Browser Game Runner</title>
+  <link rel="stylesheet" href="/style.css">
+  <script src="https://cdn.jsdelivr.net/npm/jszip@3.10.1/dist/jszip.min.js"></script>
+</head>
+<body>
+  <div class="grid"></div>
+  <header><a class="brand" href="/">REN<span>//</span>PLAY</a><span class="status"><i></i> WEB PLAYER</span></header>
+  <main>
+    <section class="intro">
+      <p class="eyebrow">REN'PY WEB GAME LIBRARY</p>
+      <h1>Stories,<br><span>in your browser.</span></h1>
+      <p class="sub">Import a complete Ren'Py Web export. Keep it in your online library and launch it without downloading the game.</p>
+    </section>
+
+    <section class="upload-card" id="dropzone">
+      <div class="upload-icon">＋</div>
+      <h2>Import a game</h2>
+      <p>Select the complete exported folder or its ZIP archive.</p>
+      <div class="actions">
+        <label class="button primary">SELECT ZIP<input id="zipInput" type="file" accept=".zip,application/zip" hidden></label>
+        <label class="button secondary">SELECT FOLDER<input id="folderInput" type="file" webkitdirectory directory multiple hidden></label>
+      </div>
+      <div class="password-row"><input id="password" type="password" autocomplete="current-password" placeholder="Upload password"><span>OWNER ACCESS</span></div>
+      <p class="hint">Files are uploaded directly from your browser and stored in Netlify Blobs.</p>
+      <div class="progress-wrap" id="progressWrap"><div id="progress"></div></div>
+      <p class="message" id="message" aria-live="polite"></p>
+    </section>
+
+    <section class="player-section" id="playerSection" hidden>
+      <div class="player-heading"><div><p class="eyebrow">NOW PLAYING</p><h2 id="gameName">Game</h2></div><button class="button secondary" id="fullscreen">FULLSCREEN</button></div>
+      <div class="player-frame"><iframe id="gameFrame" title="Ren'Py game player" allow="autoplay; fullscreen" allowfullscreen></iframe></div>
+    </section>
+
+    <section class="note">
+      <b>What can it run?</b>
+      <p>Ren'Py source files (<code>.rpy</code>, <code>.rpyc</code>, <code>.py</code>) are not browser executables. Build the project with the Ren'Py Launcher using <b>Web (Beta) → Build Web Application</b>, then upload the generated Web export. The export includes the browser runtime and game data.</p>
+      <p>Only upload games you trust. Uploaded game code runs in the visitor's browser.</p>
+    </section>
+  </main>
+  <footer>REN//PLAY <span>NETLIFY FUNCTIONS · NETLIFY BLOBS · WEBASSEMBLY</span></footer>
+  <script src="/app.js"></script>
+</body>
+</html>
