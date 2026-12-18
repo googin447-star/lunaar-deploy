@@ -1,0 +1,13 @@
+services:
+  - type: web
+    name: renplay-builder
+    runtime: docker
+    dockerfilePath: ./builder/Dockerfile
+    dockerContext: .
+    plan: starter
+    healthCheckPath: /health
+    envVars:
+      - key: BUILD_PASSWORD
+        sync: false
+      - key: BUILD_TIMEOUT
+        value: "1800"

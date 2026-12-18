@@ -6,8 +6,11 @@ const message = document.getElementById("message");
 const progressWrap = document.getElementById("progressWrap");
 const progress = document.getElementById("progress");
 const passwordInput = document.getElementById("password");
+const builderInput = document.getElementById("builderUrl");
 const playerSection = document.getElementById("playerSection");
 const frame = document.getElementById("gameFrame");
+
+builderInput.value = localStorage.getItem("renplay-builder-url") || "";
 
 function status(text, error = false) {
   message.textContent = text;
@@ -17,11 +20,29 @@ function progressTo(value) {
   progressWrap.classList.add("show");
   progress.style.width = Math.max(0, Math.min(100, value)) + "%";
 }
-function authHeaders() {
+function getPassword() {
   const password = passwordInput.value || sessionStorage.getItem("renplay-password") || "";
   if (!password) throw new Error("Enter the upload password first.");
   sessionStorage.setItem("renplay-password", password);
-  return { "content-type": "application/json", "x-upload-password": password };
+  return password;
+}
+function builderUrl() {
+  const value = (builderInput.value || "").trim().replace(/\/+$/, "");
+  if (!value) throw new Error("Set your Builder URL first. Deploy the builder service and paste its URL here.");
+  let parsed;
+  try { parsed = new URL(value); } catch { throw new Error("Builder URL is not a valid URL."); }
+  if (parsed.protocol !== "https:" && parsed.hostname !== "localhost") throw new Error("Builder URL must use HTTPS.");
+  return value;
+}
+document.getElementById("saveBuilder").addEventListener("click", () => {
+  try {
+    const value = builderUrl();
+    localStorage.setItem("renplay-builder-url", value);
+    status("Builder URL saved in this browser.");
+  } catch (error) { status(error.message, true); }
+});
+function authHeaders() {
+  return { "content-type": "application/json", "x-upload-password": getPassword() };
 }
 async function apiPost(path, body) {
   const response = await fetch(path, { method: "POST", headers: authHeaders(), body: JSON.stringify(body) });
@@ -32,9 +53,7 @@ async function apiPost(path, body) {
 function toBase64(bytes) {
   let binary = "";
   const step = 0x8000;
-  for (let i = 0; i < bytes.length; i += step) {
-    binary += String.fromCharCode(...bytes.subarray(i, i + step));
-  }
+  for (let i = 0; i < bytes.length; i += step) binary += String.fromCharCode(...bytes.subarray(i, i + step));
   return btoa(binary);
 }
 async function uploadFiles(name, files) {
@@ -58,7 +77,7 @@ async function uploadFiles(name, files) {
     }
     manifest.push({ path, size: file.size, chunks });
   }
-  status("Verifying Ren'Py Web export…");
+  status("Verifying browser export…");
   const result = await apiPost("/api/finalize", { id: session.id, files: manifest });
   progressTo(100);
   status("Game stored online. Launching player…");
@@ -68,42 +87,92 @@ async function uploadFiles(name, files) {
   playerSection.scrollIntoView({ behavior: "smooth" });
   setTimeout(() => progressWrap.classList.remove("show"), 1200);
 }
-function normalizeFiles(files) {
-  return files.filter(file => !file.name.startsWith(".")).map(file => {
-    const copy = file;
-    copy.relativePath = file.webkitRelativePath || file.relativePath || file.name;
-    return copy;
-  });
+function safeName(path) {
+  return path.split("/").filter(Boolean).pop() || "game";
 }
-async function handleZip(file) {
+function isWebExport(entries) {
+  const names = entries.filter(item => !item.dir).map(item => item.name.replace(/^\.\//, ""));
+  return names.some(name => /(^|\/)index\.html$/i.test(name)) &&
+    names.some(name => /(^|\/)(game\.data|game\.zip|game\.js)$/i.test(name));
+}
+async function zipEntries(blob) {
+  const archive = await JSZip.loadAsync(blob);
+  return Object.values(archive.files).filter(item => !item.dir && !item.name.startsWith("__MACOSX/"));
+}
+async function convertZip(file) {
+  const endpoint = builderUrl() + "/convert";
+  status("Sending project to the Ren'Py Web builder…");
+  progressTo(4);
+  const form = new FormData();
+  form.append("project", file, file.name || "renpy-project.zip");
+  let response;
+  try {
+    response = await fetch(endpoint, { method: "POST", headers: { "x-build-password": getPassword() }, body: form });
+  } catch {
+    throw new Error("Could not reach the builder. Check its URL, deployment status, and CORS settings.");
+  }
+  if (!response.ok) {
+    let detail = "Build failed.";
+    try { detail = (await response.json()).error || detail; } catch {}
+    throw new Error(detail);
+  }
+  progressTo(45);
+  status("Ren'Py build finished. Receiving Web export…");
+  const result = await response.blob();
+  if (!result.size) throw new Error("Builder returned an empty export.");
+  return result;
+}
+async function uploadWebZip(blob, name) {
   if (typeof JSZip === "undefined") throw new Error("ZIP reader did not load. Reload the page and try again.");
-  status("Reading ZIP archive in your browser…");
-  const archive = await JSZip.loadAsync(file);
-  const entries = Object.values(archive.files).filter(item => !item.dir && !item.name.startsWith("__MACOSX/"));
+  const entries = await zipEntries(blob);
+  if (!isWebExport(entries)) throw new Error("The builder output is not a valid Ren'Py Web export (missing index.html or game payload).");
   const files = [];
   for (const entry of entries) {
     const bytes = await entry.async("uint8array");
-    const blob = new Blob([bytes]);
-    blob.name = entry.name.split("/").pop();
-    blob.relativePath = entry.name;
-    files.push(blob);
+    const output = new Blob([bytes]);
+    output.name = safeName(entry.name);
+    output.relativePath = entry.name;
+    files.push(output);
   }
-  await uploadFiles(file.name.replace(/\.zip$/i, ""), files);
+  await uploadFiles(name, files);
 }
-async function selectFiles(files) {
-  const selected = normalizeFiles([...files]);
-  if (!selected.length) return;
-  const first = selected[0].relativePath.split("/")[0] || "Ren'Py Game";
-  await uploadFiles(first, selected);
+async function handleZip(file) {
+  if (typeof JSZip === "undefined") throw new Error("ZIP reader did not load. Reload the page and try again.");
+  status("Checking ZIP archive…");
+  const entries = await zipEntries(file);
+  if (isWebExport(entries)) {
+    status("Existing Ren'Py Web export found. Skipping conversion…");
+    await uploadWebZip(file, file.name.replace(/\.zip$/i, ""));
+    return;
+  }
+  const built = await convertZip(file);
+  await uploadWebZip(built, file.name.replace(/\.zip$/i, ""));
+}
+async function selectFiles(fileList) {
+  const files = [...fileList].filter(file => !file.name.startsWith(".")).map(file => {
+    file.relativePath = file.webkitRelativePath || file.name;
+    return file;
+  });
+  if (!files.length) throw new Error("The selected folder is empty.");
+  const hasWebIndex = files.some(file => /(^|\/)index\.html$/i.test(file.relativePath));
+  const hasWebPayload = files.some(file => /(^|\/)(game\.data|game\.zip|game\.js)$/i.test(file.relativePath));
+  const name = files[0].relativePath.split("/")[0] || "Ren'Py Game";
+  if (hasWebIndex && hasWebPayload) {
+    await uploadFiles(name, files);
+    return;
+  }
+  if (typeof JSZip === "undefined") throw new Error("ZIP writer did not load. Reload the page and try again.");
+  status("Packing project folder for the Ren'Py builder…");
+  const archive = new JSZip();
+  for (const file of files) archive.file(file.relativePath, file);
+  const zipped = await archive.generateAsync({ type: "blob", compression: "STORE" }, meta => progressTo(Math.round(meta.percent * 0.18)));
+  zipped.name = name + ".zip";
+  const built = await convertZip(zipped);
+  await uploadWebZip(built, name);
 }
 async function runUpload(task) {
-  try {
-    progressTo(1);
-    await task();
-  } catch (error) {
-    status(error.message, true);
-    progressWrap.classList.remove("show");
-  }
+  try { progressTo(1); await task(); }
+  catch (error) { status(error.message, true); progressWrap.classList.remove("show"); }
 }
 zipInput.addEventListener("change", event => {
   const file = event.target.files[0];
@@ -122,12 +191,9 @@ dropzone.addEventListener("drop", event => {
 document.getElementById("fullscreen").addEventListener("click", () => {
   if (frame.requestFullscreen) frame.requestFullscreen();
 });
-
 if ("serviceWorker" in navigator) {
   navigator.serviceWorker.register("/sw.js").then(async () => {
     await navigator.serviceWorker.ready;
-    if (!navigator.serviceWorker.controller) {
-      navigator.serviceWorker.addEventListener("controllerchange", () => location.reload(), { once: true });
-    }
+    if (!navigator.serviceWorker.controller) navigator.serviceWorker.addEventListener("controllerchange", () => location.reload(), { once: true });
   }).catch(() => status("The browser player needs Service Worker support. Use HTTPS.", true));
 }

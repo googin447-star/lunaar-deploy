@@ -15,19 +15,20 @@
     <section class="intro">
       <p class="eyebrow">REN'PY WEB GAME LIBRARY</p>
       <h1>Stories,<br><span>in your browser.</span></h1>
-      <p class="sub">Import a complete Ren'Py Web export. Keep it in your online library and launch it without downloading the game.</p>
+      <p class="sub">Upload a Ren'Py project or Web export. REN//PLAY converts source projects into browser-ready games, stores them online, and launches them here.</p>
     </section>
 
     <section class="upload-card" id="dropzone">
       <div class="upload-icon">＋</div>
       <h2>Import a game</h2>
-      <p>Select the complete exported folder or its ZIP archive.</p>
+      <p>Select a complete Ren'Py project ZIP, project folder, or an existing Web export.</p>
       <div class="actions">
         <label class="button primary">SELECT ZIP<input id="zipInput" type="file" accept=".zip,application/zip" hidden></label>
         <label class="button secondary">SELECT FOLDER<input id="folderInput" type="file" webkitdirectory directory multiple hidden></label>
       </div>
       <div class="password-row"><input id="password" type="password" autocomplete="current-password" placeholder="Upload password"><span>OWNER ACCESS</span></div>
-      <p class="hint">Files are uploaded directly from your browser and stored in Netlify Blobs.</p>
+      <div class="builder-row"><input id="builderUrl" type="url" inputmode="url" placeholder="Builder URL (your Render service)"><button class="button secondary" id="saveBuilder" type="button">SAVE</button></div>
+      <p class="hint">The builder URL is saved only in this browser. Use your private builder service.</p>
       <div class="progress-wrap" id="progressWrap"><div id="progress"></div></div>
       <p class="message" id="message" aria-live="polite"></p>
     </section>
@@ -38,12 +39,12 @@
     </section>
 
     <section class="note">
-      <b>What can it run?</b>
-      <p>Ren'Py source files (<code>.rpy</code>, <code>.rpyc</code>, <code>.py</code>) are not browser executables. Build the project with the Ren'Py Launcher using <b>Web (Beta) → Build Web Application</b>, then upload the generated Web export. The export includes the browser runtime and game data.</p>
-      <p>Only upload games you trust. Uploaded game code runs in the visitor's browser.</p>
+      <b>How conversion works</b>
+      <p>Upload the complete project ZIP or folder, including its <code>game/</code> directory and assets. The private build worker runs Ren'Py's Web build, then REN//PLAY stores the generated browser export. A single <code>.rpy</code> file is not a complete project.</p>
+      <p>Existing Ren'Py Web exports can be uploaded directly without conversion. Web builds use Ren'Py's WebAssembly runtime and have the usual browser-port limitations.</p>
     </section>
   </main>
-  <footer>REN//PLAY <span>NETLIFY FUNCTIONS · NETLIFY BLOBS · WEBASSEMBLY</span></footer>
+  <footer>REN//PLAY <span>NETLIFY · RENDER BUILDER · WEBASSEMBLY</span></footer>
   <script src="/app.js"></script>
 </body>
 </html>
